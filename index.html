@@ -1,72 +1,63 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Wolf King: Life Simulator</title>
-<script src="https://cdn.babylonjs.com/babylon.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#101827">
+<title>Snake Mini Game</title>
 <style>
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#8bc4e8;font-family:Arial}#game{width:100%;height:100%;touch-action:none;display:block}
-#hud{position:fixed;top:12px;left:0;right:0;text-align:center;color:#fff;font-weight:800;font-size:20px;text-shadow:0 2px 5px #111;pointer-events:none}
-#help{position:fixed;top:43px;left:0;right:0;text-align:center;color:#fff;font-size:12px;text-shadow:0 1px 4px #111;pointer-events:none}
-#stick{position:fixed;left:22px;bottom:24px;width:116px;height:116px;border:2px solid #ffffffbb;border-radius:50%;background:#ffffff38;touch-action:none}
-#nub{position:absolute;left:35px;top:35px;width:46px;height:46px;border-radius:50%;background:#ffffffc9}
-.btn{position:fixed;right:22px;width:76px;height:54px;border:1px solid #fff;border-radius:14px;background:#162d50dd;color:white;font-weight:bold;touch-action:none}
-#jump{bottom:27px}#run{bottom:91px}
-</style></head>
+:root{color-scheme:dark;--bg:#101827;--panel:#1b2940;--lime:#a3e635;--text:#f8fafc}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:radial-gradient(circle at top,#243653,var(--bg) 65%);font-family:system-ui,-apple-system,Segoe UI,Arial;color:var(--text)}
+body{display:grid;place-items:center;padding:16px;overscroll-behavior:none}.wrap{width:min(100%,520px);text-align:center}
+h1{margin:4px 0 2px;font-size:clamp(27px,7vw,38px);letter-spacing:1px}.sub{margin:0 0 15px;color:#b8c5d8;font-size:14px}
+.stats{display:flex;justify-content:space-between;gap:10px;margin:0 0 10px}.stat{flex:1;background:var(--panel);border:1px solid #34445e;border-radius:12px;padding:9px}.stat small{display:block;color:#aebbd0;font-size:11px;text-transform:uppercase;letter-spacing:1px}.stat strong{font-size:21px}
+.boardbox{position:relative;padding:8px;background:#26364f;border:1px solid #50627d;border-radius:16px;box-shadow:0 16px 45px #0007}
+canvas{display:block;width:100%;aspect-ratio:1/1;background:#0b1422;border-radius:10px;touch-action:none}
+.overlay{position:absolute;inset:8px;display:grid;place-items:center;background:#07111dcc;border-radius:10px;padding:24px}.overlay.hidden{display:none}.modal{max-width:280px}.modal h2{font-size:27px;margin:0 0 7px}.modal p{color:#c4d0df;margin:0 0 16px;font-size:14px}
+button{border:0;border-radius:12px;padding:12px 18px;font-size:15px;font-weight:750;cursor:pointer;background:var(--lime);color:#17210a;touch-action:manipulation}button.secondary{background:#34445e;color:white;border:1px solid #536782}
+.actions{display:flex;gap:10px;justify-content:center;margin:12px 0}.actions button{flex:1;max-width:170px}
+.pad{display:grid;grid-template-columns:repeat(3,58px);grid-template-rows:repeat(2,48px);gap:6px;justify-content:center;margin:10px auto 0}.pad button{padding:0;font-size:22px;background:#26364f;color:#fff;border:1px solid #50627d}.pad .up{grid-column:2}.pad .left{grid-column:1;grid-row:2}.pad .down{grid-column:2;grid-row:2}.pad .right{grid-column:3;grid-row:2}
+.hint{color:#9eacc0;font-size:12px;margin:12px 0 0}
+</style>
+</head>
 <body>
-<canvas id="game"></canvas><div id="hud">🐺 WOLF KING: LIFE SIMULATOR</div>
-<div id="help">WASD / Arrow keys • Space = jump • Mobile joystick + buttons</div>
-<div id="stick"><div id="nub"></div></div><button class="btn" id="jump">JUMP</button><button class="btn" id="run">RUN</button>
+<main class="wrap">
+<h1>🐍 SNAKE MINI</h1><p class="sub">Eat the food. Grow longer. Beat your best score!</p>
+<section class="stats"><div class="stat"><small>Score</small><strong id="score">0</strong></div><div class="stat"><small>Best</small><strong id="best">0</strong></div><div class="stat"><small>Speed</small><strong id="speed">1×</strong></div></section>
+<div class="boardbox"><canvas id="game" width="600" height="600" aria-label="Snake game board"></canvas>
+<div class="overlay" id="overlay"><div class="modal"><h2 id="message">Ready to play?</h2><p id="detail">Use arrow keys, swipe, or the buttons below to move your snake.</p><button id="start">Start Game</button></div></div></div>
+<div class="actions"><button id="pause" class="secondary">Pause</button><button id="restart" class="secondary">Restart</button></div>
+<div class="pad" aria-label="Touch controls"><button class="up" data-dir="up">▲</button><button class="left" data-dir="left">◀</button><button class="down" data-dir="down">▼</button><button class="right" data-dir="right">▶</button></div>
+<p class="hint">Desktop: Arrow keys / WASD &nbsp; • &nbsp; Mobile: swipe or tap controls</p>
+</main>
 <script>
-const canvas=document.getElementById('game'),engine=new BABYLON.Engine(canvas,true,{preserveDrawingBuffer:true,stencil:true});
-let scene,wolf,camera,vy=0,running=false,drive=false,car;
-const keys={},joy={x:0,y:0};
-function material(n,c){let m=new BABYLON.StandardMaterial(n,scene);m.diffuseColor=BABYLON.Color3.FromHexString(c);return m}
-function ball(parent,n,p,s,m){let o=BABYLON.MeshBuilder.CreateSphere(n,{diameter:1,segments:16},scene);o.position.set(...p);o.scaling.set(...s);o.material=m;o.parent=parent;return o}
-function cube(parent,n,p,s,m){let o=BABYLON.MeshBuilder.CreateBox(n,{width:s[0],height:s[1],depth:s[2]},scene);o.position.set(...p);o.material=m;o.parent=parent;return o}
-function buildWolf(){
- const root=new BABYLON.TransformNode('Wolf King',scene),fur=material('Silver grey fur','#89939d'),white=material('Muzzle and chest','#e9e9e5'),suit=material('Ivory suit','#f2eee4'),gold=material('Gold details','#d6aa45'),dark=material('Shoes and nose','#242a32'),eye=material('Ice blue eyes','#31bce8');
- ball(root,'torso',[0,1.18,0],[.82,1.05,.48],suit);ball(root,'chest',[0,1.55,.19],[.43,.65,.3],white);
- ball(root,'head',[0,2.23,0],[.78,.8,.67],fur);ball(root,'muzzle',[0,2.05,.34],[.48,.3,.36],white);ball(root,'nose',[0,2.12,.62],[.17,.12,.1],dark);
- for(const s of [-1,1]){ball(root,'ear',[s*.27,2.72,-.02],[.22,.43,.19],fur);ball(root,'eye',[s*.19,2.3,.29],[.105,.09,.055],eye);
- cube(root,'sleeve',[s*.48,1.32,0],[.22,.72,.25],suit);ball(root,'paw',[s*.48,.91,.04],[.23,.22,.24],fur);
- cube(root,'trouser',[s*.2,.48,0],[.27,.82,.3],dark);cube(root,'shoe',[s*.2,.08,.12],[.34,.15,.46],dark);}
- cube(root,'gold tie',[0,1.55,.39],[.09,.43,.035],gold);ball(root,'chain',[0,1.89,.25],[.42,.055,.055],gold);
- let tail=ball(root,'tail',[0,.91,-.52],[.22,.22,.75],fur);tail.rotation.x=-.45;
- return root;
-}
-function buildCar(){
- const root=new BABYLON.TransformNode('Sport car',scene),red=material('Car red','#b51f32'),glass=material('Windows','#31556d'),tire=material('Rubber','#17191c');
- cube(root,'car body',[0,.62,0],[2,0.72,4],red);cube(root,'car cabin',[0,1.13,-.25],[1.55,.65,2],glass);
- for(const x of [-1,1])for(const z of [-1.25,1.25]){let w=BABYLON.MeshBuilder.CreateCylinder('wheel',{diameter:.68,height:.25},scene);w.rotation.z=Math.PI/2;w.position.set(x,.38,z);w.material=tire;w.parent=root;}
- root.position.set(4,0,4);return root;
-}
-function makeScene(){
- scene=new BABYLON.Scene(engine);scene.clearColor=new BABYLON.Color4(.48,.72,.91,1);
- const light=new BABYLON.HemisphericLight('sky',new BABYLON.Vector3(0,1,0),scene);light.intensity=.95;
- const sun=new BABYLON.DirectionalLight('sun',new BABYLON.Vector3(-.4,-1,.3),scene);sun.position.set(30,50,-30);
- const grass=material('Grass','#659b55'),road=material('Road','#343b43'),line=material('Road markings','#f5e7b2'),building=material('Buildings','#b8c5d0'),windowMat=material('Windows','#527e9c'),mansion=material('Mansion','#e8d9c4');
- cube(null,'ground',[0,-.3,0],[180,.5,180],grass);cube(null,'main road',[0,-.02,0],[15,.08,180],road);cube(null,'cross road',[0,0,0],[180,.08,14],road);
- for(let z=-80;z<=80;z+=12)cube(null,'road dash',[0,.05,z],[.18,.025,5],line);
- for(let x=-75;x<=75;x+=25)for(let z=-75;z<=75;z+=28){if(Math.abs(x)<14||Math.abs(z)<10)continue;let h=9+Math.random()*18;cube(null,'city building',[x,h/2,z],[12,h,13],building);for(let y=3;y<h-1;y+=4)cube(null,'window',[x,y,z+6.56],[7,1.5,.04],windowMat);}
- cube(null,'mansion',[28,3,24],[27,6,22],mansion);cube(null,'mansion door',[28,1.4,12.8],[3.5,2.8,.2],dark);
- wolf=buildWolf();car=buildCar();
- camera=new BABYLON.FollowCamera('follow',new BABYLON.Vector3(0,4,-9),scene);camera.radius=9;camera.heightOffset=3.5;camera.cameraAcceleration=.08;camera.maxCameraSpeed=20;camera.lockedTarget=wolf;scene.activeCamera=camera;
- return scene;
-}
-makeScene();
-function update(){
- let x=joy.x+(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0);
- let z=joy.y+(keys.w||keys.ArrowUp?1:0)-(keys.s||keys.ArrowDown?1:0);
- const len=Math.hypot(x,z);if(len>1){x/=len;z/=len;}
- if(len>.06){const a=Math.atan2(x,z);wolf.rotation.y=a;const sp=running?.19:.095;wolf.position.x+=Math.sin(a)*sp;wolf.position.z+=Math.cos(a)*sp;}
- vy-=.012;wolf.position.y+=vy;if(wolf.position.y<0){wolf.position.y=0;vy=0;}
-}
-engine.runRenderLoop(()=>{update();scene.render()});window.addEventListener('resize',()=>engine.resize());
-window.addEventListener('keydown',e=>{keys[e.key]=true;if(e.code==='Space'&&wolf.position.y<=.01)vy=.23;});window.addEventListener('keyup',e=>keys[e.key]=false);
-const stick=document.getElementById('stick'),nub=document.getElementById('nub');let active=false;
-function moveStick(e){const r=stick.getBoundingClientRect();let dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2,L=Math.hypot(dx,dy),max=42;if(L>max){dx=dx/L*max;dy=dy/L*max;}nub.style.left=(35+dx)+'px';nub.style.top=(35+dy)+'px';joy.x=dx/max;joy.y=-dy/max;}
-stick.addEventListener('pointerdown',e=>{active=true;stick.setPointerCapture(e.pointerId);moveStick(e)});stick.addEventListener('pointermove',e=>{if(active)moveStick(e)});function reset(){active=false;joy.x=joy.y=0;nub.style.left='35px';nub.style.top='35px'}stick.addEventListener('pointerup',reset);stick.addEventListener('pointercancel',reset);
-const run=document.getElementById('run');run.addEventListener('pointerdown',()=>running=true);['pointerup','pointercancel','pointerleave'].forEach(ev=>run.addEventListener(ev,()=>running=false));
-document.getElementById('jump').addEventListener('pointerdown',()=>{if(wolf.position.y<=.01)vy=.23});
-</script></body></html>
+(() => {
+ const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),N=20,C=600,CELL=C/N;
+ const scoreEl=document.getElementById('score'),bestEl=document.getElementById('best'),speedEl=document.getElementById('speed');
+ const overlay=document.getElementById('overlay'),message=document.getElementById('message'),detail=document.getElementById('detail'),startBtn=document.getElementById('start');
+ let snake,dir,nextDir,food,score,best=Number(localStorage.getItem('snakeMiniBest')||0),running=false,ended=false,timer=null,tickMs=150;
+ bestEl.textContent=best;
+ function reset(){snake=[{x:9,y:10},{x:8,y:10},{x:7,y:10}];dir={x:1,y:0};nextDir={x:1,y:0};score=0;tickMs=150;ended=false;scoreEl.textContent='0';speedEl.textContent='1×';placeFood();draw()}
+ function placeFood(){do{food={x:Math.floor(Math.random()*N),y:Math.floor(Math.random()*N)}}while(snake.some(p=>p.x===food.x&&p.y===food.y))}
+ function show(title,desc,button){message.textContent=title;detail.textContent=desc;startBtn.textContent=button;overlay.classList.remove('hidden')}
+ function hide(){overlay.classList.add('hidden')}
+ function start(){if(ended)reset();running=true;hide();clearInterval(timer);timer=setInterval(step,tickMs)}
+ function pause(){if(!running)return;running=false;clearInterval(timer);show('Paused','Take a breath. Your snake is waiting.','Resume')}
+ function setDirection(name){const map={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};const d=map[name];if(!d||d.x===-dir.x&&d.y===-dir.y)return;nextDir=d;if(!running&&!ended&&overlay.classList.contains('hidden')===false&&message.textContent==='Ready to play?'){} }
+ function step(){dir=nextDir;const head={x:snake[0].x+dir.x,y:snake[0].y+dir.y};const eating=head.x===food.x&&head.y===food.y;const body=eating?snake:snake.slice(0,-1);
+  if(head.x<0||head.x>=N||head.y<0||head.y>=N||body.some(p=>p.x===head.x&&p.y===head.y)){gameOver();return}
+  snake.unshift(head);if(eating){score+=10;scoreEl.textContent=score;placeFood();if(score>best){best=score;bestEl.textContent=best;localStorage.setItem('snakeMiniBest',best)}if(score%50===0){tickMs=Math.max(65,tickMs-10);clearInterval(timer);timer=setInterval(step,tickMs);speedEl.textContent=(150/tickMs).toFixed(1)+'×'}}else snake.pop();draw()}
+ function gameOver(){running=false;ended=true;clearInterval(timer);show('Game Over!','Your score: '+score+'. Try again and beat your best!','Play Again')}
+ function draw(){ctx.fillStyle='#0b1422';ctx.fillRect(0,0,C,C);ctx.strokeStyle='#17263a';ctx.lineWidth=1;for(let i=1;i<N;i++){ctx.beginPath();ctx.moveTo(i*CELL,0);ctx.lineTo(i*CELL,C);ctx.stroke();ctx.beginPath();ctx.moveTo(0,i*CELL);ctx.lineTo(C,i*CELL);ctx.stroke()}
+  ctx.fillStyle='#fb7185';ctx.beginPath();ctx.arc((food.x+.5)*CELL,(food.y+.5)*CELL,CELL*.34,0,Math.PI*2);ctx.fill();ctx.fillStyle='#a3e635';
+  snake.forEach((p,i)=>{const r=i===0?8:6;ctx.fillStyle=i===0?'#d9f99d':'#84cc16';ctx.beginPath();ctx.roundRect(p.x*CELL+3,p.y*CELL+3,CELL-6,CELL-6,r);ctx.fill()});
+  const h=snake[0];ctx.fillStyle='#17210a';const ex=(h.x+.5)*CELL,ey=(h.y+.5)*CELL;let e1={x:-5,y:-4},e2={x:5,y:-4};if(dir.x===1){e1={x:5,y:-5};e2={x:5,y:5}}else if(dir.x===-1){e1={x:-5,y:-5};e2={x:-5,y:5}}else if(dir.y===1){e1={x:-5,y:5};e2={x:5,y:5}}ctx.beginPath();ctx.arc(ex+e1.x,ey+e1.y,2.5,0,7);ctx.arc(ex+e2.x,ey+e2.y,2.5,0,7);ctx.fill()}
+ document.addEventListener('keydown',e=>{const keys={ArrowUp:'up',w:'up',ArrowDown:'down',s:'down',ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right'};if(keys[e.key]){e.preventDefault();setDirection(keys[e.key]);if(!running&&!ended)start()}if(e.key===' '){e.preventDefault();running?pause():start()}});
+ document.querySelectorAll('[data-dir]').forEach(b=>b.addEventListener('click',()=>{setDirection(b.dataset.dir);if(!running&&!ended)start()}));
+ startBtn.addEventListener('click',start);document.getElementById('pause').addEventListener('click',pause);document.getElementById('restart').addEventListener('click',()=>{clearInterval(timer);running=false;reset();show('Ready to play?','Use arrow keys, swipe, or the buttons below to move your snake.','Start Game')});
+ let sx=0,sy=0;canvas.addEventListener('touchstart',e=>{sx=e.changedTouches[0].clientX;sy=e.changedTouches[0].clientY},{passive:true});canvas.addEventListener('touchend',e=>{const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;if(Math.max(Math.abs(dx),Math.abs(dy))<18)return;setDirection(Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up'));if(!running&&!ended)start()},{passive:true});
+ reset();
+})();
+</script>
+</body>
+</html>
