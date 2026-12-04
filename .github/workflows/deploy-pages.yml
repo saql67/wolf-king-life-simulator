@@ -1,4 +1,4 @@
-name: Deploy Wolf King Game to GitHub Pages
+name: Deploy Snake Mini Game to GitHub Pages
 
 on:
   push:
